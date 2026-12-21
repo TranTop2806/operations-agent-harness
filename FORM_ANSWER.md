@@ -13,6 +13,8 @@ The repository contains the short design report, run instructions, Postman colle
 
 ## Link fields
 
-- GitHub repository — add the public repository URL after publication.
-- Hugging Face dataset — add the public dataset URL after publishing the contents of `datasets/ops/`.
-- Design report and Postman collection — use public links to `REPORT.md` and `postman/operations.postman_collection.json` in the repository.
+- [Live chatbot demo](https://toppro225-operations-agent-harness.static.hf.space/index.html)
+- [GitHub repository](https://github.com/TranTop2806/operations-agent-harness)
+- [Hugging Face dataset](https://huggingface.co/datasets/toppro225/operations-harness-mock)
+- [Design report](https://github.com/TranTop2806/operations-agent-harness/blob/main/REPORT.md)
+- [Postman collection](https://github.com/TranTop2806/operations-agent-harness/blob/main/postman/operations.postman_collection.json)

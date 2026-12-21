@@ -2,6 +2,12 @@
 
 A local HTTP API runs an operations assistant against three mock tools. The default model exercises the entire workflow offline. An optional OpenAI adapter uses the same execution loop and validation.
 
+## Public chatbot demo
+
+Open the [public Hugging Face demo](https://toppro225-operations-agent-harness.static.hf.space/index.html) without an account. It runs the Python harness and mock tools in a browser worker using Pyodide. SQLite state and traces stay in the current browser tab and reset on reload. The hosted demo calls no model API and creates synthetic incident receipts.
+
+To rebuild the static deployment, run `python deploy/build_space.py <output-folder>` and upload the four generated files to the [Static Space](https://huggingface.co/spaces/toppro225/operations-agent-harness). The browser demo uses synchronous calls to the bundled mock tools. The local API exercises threaded call timeouts and supports the optional live model.
+
 ## Run and test
 
 Requires Python 3.12 or later. The API and tests use the standard library.
@@ -10,6 +16,8 @@ Requires Python 3.12 or later. The API and tests use the standard library.
 python -m ops.api
 python -m unittest discover -s tests -v
 ```
+
+Open [the local chatbot](http://127.0.0.1:8000/) while the server is running. Select a sample objective and click **Send**. For incident creation, review the proposed title, description and severity before approving or denying it. Expand **Execution trace** to inspect the run.
 
 Import [the Postman collection](postman/operations.postman_collection.json) and run the requests in order. It starts a read-only run, opens an approval request, inspects the pending incident, approves it, then checks that the same approval cannot be reused. The two loops can also be exercised independently.
 
