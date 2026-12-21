@@ -1,0 +1,6 @@
+{"kind":"document","name":"Payments incident runbook","value":"For payments degradation review error rate, regional impact and fallback routing."}
+{"kind":"document","name":"Search service runbook","value":"For search degradation review indexing lag and queue depth."}
+{"kind":"document","name":"Identity incident runbook","value":"For identity outages verify authentication failures and upstream availability."}
+{"kind":"service","name":"payments","value":"degraded"}
+{"kind":"service","name":"search","value":"healthy"}
+{"kind":"service","name":"identity","value":"down"}
