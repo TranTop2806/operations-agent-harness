@@ -1,0 +1,168 @@
+{
+  "info": {
+    "name": "Operations Agent Harness",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "approvalId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Investigate payments",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/runs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"objective\": \"Investigate payments\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.test('Run completed', () => pm.expect(pm.response.json().status).to.eql('completed'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Request an incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/runs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"objective\": \"Create incident for payments\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.test('Run awaiting_approval', () => pm.expect(pm.response.json().status).to.eql('awaiting_approval'));",
+              "const run = pm.response.json();",
+              "pm.collectionVariables.set('runId', run.id);",
+              "pm.collectionVariables.set('approvalId', run.pending.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inspect proposed incident",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/runs/{{runId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Run awaiting_approval', () => pm.expect(pm.response.json().status).to.eql('awaiting_approval'));",
+              "pm.test('Pending incident includes exact arguments', () => {",
+              "    pm.expect(pm.response.json().pending.arguments).to.include({title: 'Investigate payments', severity: 'SEV2'});",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Approve reviewed incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/runs/{{runId}}/approval",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"approval_id\": \"{{approvalId}}\",\n  \"approved\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Run completed', () => pm.expect(pm.response.json().status).to.eql('completed'));",
+              "pm.test('Incident receipt is in the trace', () => {",
+              "    const receipts = pm.response.json().history.filter(event => event.event === 'tool_result' && event.tool === 'create_incident');",
+              "    pm.expect(receipts).to.have.lengthOf(1);",
+              "    pm.expect(receipts[0].result.incident_id).to.match(/^INC-/);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject approval replay",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/runs/{{runId}}/approval",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"approval_id\": \"{{approvalId}}\",\n  \"approved\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
