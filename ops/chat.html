@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operations Assistant</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: #f4f6f2; color: #182f29;
+      font: 16px/1.55 system-ui, sans-serif;
+    }
+    main { max-width: 48rem; margin: 3rem auto; padding: 0 1rem; }
+    header { border-bottom: 1px solid #c8d4cc; padding-bottom: 1rem; }
+    header p { margin: 0; color: #40584f; }
+    h1 { font-size: clamp(1.9rem, 6vw, 2.8rem); margin: 0 0 .4rem; letter-spacing: -.045em; }
+    h2, h3 { font-size: 1rem; margin: 0 0 .5rem; }
+    form, article { background: #fff; border: 1px solid #c8d4cc; border-radius: 1rem; padding: 1rem; }
+    article { margin: 1rem 0; overflow-wrap: anywhere; }
+    article > p { margin: .65rem 0; white-space: pre-wrap; }
+    label { display: block; font-weight: 700; margin-bottom: .45rem; }
+    textarea {
+      width: 100%; resize: vertical; min-height: 5rem; padding: .7rem;
+      font: inherit; border: 1px solid #98aa9e; border-radius: .5rem; color: inherit;
+    }
+    button {
+      cursor: pointer; font: inherit; font-weight: 650; border-radius: .5rem;
+      border: 1px solid #a6b9ac; background: #f3f7f3; color: #183c2d;
+      padding: .45rem .7rem; margin: .2rem .2rem .2rem 0;
+    }
+    button.primary { background: #164a37; border-color: #164a37; color: #fff; }
+    button:disabled { opacity: .55; cursor: wait; }
+    :focus-visible { outline: 3px solid #278756; outline-offset: 2px; }
+    aside { background: #fbf4df; border: 1px solid #dfc77d; border-radius: .55rem; padding: .8rem; }
+    pre { margin: .4rem 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; }
+    summary { cursor: pointer; color: #315448; margin: .7rem 0 0; }
+    footer { color: #40584f; font-size: .9rem; margin: 1rem 0; }
+    .error { color: #8e2923; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Operations Assistant</h1>
+      <p>{{mode}}</p>
+    </header>
+    <section id="conversation" aria-label="Conversation"></section>
+    <form id="objective-form">
+      <label for="objective">Objective</label>
+      <textarea id="objective" maxlength="2000" required placeholder="Investigate payments"></textarea>
+      <button class="primary" type="submit">Send</button>
+      <button type="button" data-example="Investigate payments">Try a status check</button>
+      <button type="button" data-example="Create incident for payments">Try incident approval</button>
+      <div id="feedback" role="status"></div>
+    </form>
+    <footer>Each objective starts a new run. Open its execution trace to see tool calls and decisions.</footer>
+  </main>
+  <!-- Browser demo transport -->
+  <script>
+    const form = document.querySelector('#objective-form');
+    const objective = document.querySelector('#objective');
+    const feedback = document.querySelector('#feedback');
+    const conversation = document.querySelector('#conversation');
+    const messages = {
+      awaiting_approval: 'Review the proposed incident before it is created.',
+      denied: 'Incident creation was denied.',
+      step_limit: 'The run reached its step limit.',
+      time_limit: 'The run reached its time limit.',
+      incident_outcome_unknown: 'The incident outcome is unknown. Review the trace before trying again.'
+    };
+
+    function add(parent, tag, text) {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      parent.append(node);
+      return node;
+    }
+
+    async function post(path, body) {
+      if (window.runBrowserDemo) return window.runBrowserDemo(path, body);
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    function showRun(article, run) {
+      article.replaceChildren();
+      add(article, 'h2', run.objective);
+      const result = add(article, 'p', run.answer || messages[run.status] || run.status);
+      result.setAttribute('role', 'status');
+      if (run.pending) {
+        const card = add(article, 'aside', '');
+        add(card, 'h3', 'Incident approval');
+        const proposal = run.pending.arguments;
+        add(card, 'pre', [proposal.title, proposal.description, proposal.severity].join('\n'));
+        const approve = add(card, 'button', 'Approve incident');
+        approve.className = 'primary';
+        const deny = add(card, 'button', 'Deny incident');
+        const notice = add(card, 'p', '');
+        notice.setAttribute('role', 'status');
+
+        async function decide(approved) {
+          approve.disabled = deny.disabled = true;
+          notice.textContent = 'Recording decision…';
+          try {
+            const updated = await post('/runs/' + run.id + '/approval', {
+              approval_id: run.pending.id, approved
+            });
+            showRun(article, updated);
+          } catch (error) {
+            notice.textContent = error.message;
+            approve.disabled = deny.disabled = false;
+          }
+        }
+        approve.addEventListener('click', () => decide(true));
+        deny.addEventListener('click', () => decide(false));
+      }
+      const trace = add(article, 'details', '');
+      add(trace, 'summary', 'Execution trace · ' + run.steps + ' model turns');
+      add(trace, 'pre', JSON.stringify(run.history, null, 2));
+    }
+
+    for (const button of form.querySelectorAll('[data-example]')) {
+      button.addEventListener('click', () => {
+        objective.value = button.dataset.example;
+        objective.focus();
+      });
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const text = objective.value.trim();
+      if (!text) {
+        feedback.textContent = 'Enter an objective.';
+        return;
+      }
+      const send = form.querySelector('[type="submit"]');
+      send.disabled = true;
+      feedback.className = '';
+      feedback.textContent = 'Running…';
+      try {
+        const run = await post('/runs', {objective: text});
+        const article = add(conversation, 'article', '');
+        showRun(article, run);
+        if (objective.value.trim() === text) objective.value = '';
+        feedback.textContent = '';
+        article.scrollIntoView({block: 'nearest'});
+      } catch (error) {
+        feedback.className = 'error';
+        feedback.textContent = error.message;
+      } finally {
+        send.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

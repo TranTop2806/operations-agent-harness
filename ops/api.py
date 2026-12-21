@@ -4,6 +4,7 @@ import logging
 import os
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from .harness import Conflict, Harness, Store
 from .models import OpenAIModel, demo_model
@@ -13,7 +14,10 @@ RUN = re.compile(r"/runs/([a-f0-9]{32})")
 APPROVAL = re.compile(r"/runs/([a-f0-9]{32})/approval")
 
 
-def handler_for(harness):
+def handler_for(harness, mode="Offline demo"):
+    page = Path(__file__).with_name("chat.html").read_text(encoding="utf-8")
+    chat = page.replace("{{mode}}", mode).encode("utf-8")
+
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             self.request.settimeout(5)
@@ -21,8 +25,11 @@ def handler_for(harness):
 
         def reply(self, code, payload):
             data = json.dumps(payload).encode("utf-8")
+            self.send_data(code, data, "application/json")
+
+        def send_data(self, code, data, content_type):
             self.send_response(code)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -36,6 +43,9 @@ def handler_for(harness):
             return json.loads(self.rfile.read(size))
 
         def do_GET(self):
+            if self.path == "/":
+                self.send_data(200, chat, "text/html; charset=utf-8")
+                return
             match = RUN.fullmatch(self.path)
             if match:
                 try:
@@ -80,7 +90,8 @@ def main():
         model = OpenAIModel(key, name)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     harness = Harness(Store(args.db), model, MockTools())
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(harness)) as server:
+    mode = "OpenAI · mock tools" if args.live else "Offline demo · mock tools"
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(harness, mode)) as server:
         print(f"Listening on http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()
